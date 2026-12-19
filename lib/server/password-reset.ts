@@ -3,7 +3,7 @@ import { ObjectId } from "mongodb";
 import { getAuthConfig } from "./config";
 import { hashToken, randomToken } from "./crypto";
 import { getDb, getMongoClient } from "./db";
-import { isEmailConfigured, sendEmail } from "./email/resend";
+import { isEmailConfigured, sendEmail } from "./email/send";
 import { COLLECTIONS, type PasswordResetChannel, type PasswordResetDoc, type UserDoc } from "./models";
 import { notifyPasswordChanged, queueNotifications } from "./notifications";
 import { revokeUserSessions } from "./sessions";

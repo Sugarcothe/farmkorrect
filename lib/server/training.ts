@@ -52,7 +52,7 @@ export async function trainingCollections() {
   };
 }
 
-export const TRAINING_UNVERIFIED = "Verify your phone number before using Training.";
+export const TRAINING_UNVERIFIED = "Verify your account before using Training.";
 export const COURSE_NOT_FOUND = "We couldn't find that course. It may no longer be available.";
 export const LESSON_NOT_FOUND = "We couldn't find that lesson. The course may have changed.";
 

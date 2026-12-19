@@ -7,7 +7,7 @@ import { hashToken } from "@/lib/server/crypto";
 import { collections } from "./support/db";
 import { registerPending, registerVerified } from "./support/flows";
 import { call } from "./support/http";
-import { flushAfter, lastResetToken, outbox } from "./support/outbox";
+import { flushAfter, lastResetToken, outbox, resetMessages } from "./support/outbox";
 
 const NEW_PASSWORD = "BrandNewPassw0rd";
 
@@ -29,22 +29,35 @@ describe("POST /api/auth/password/forgot", () => {
       expect(res.json).toEqual({ ok: true, data: null });
     }
     // only the real account was sent anything
-    expect(outbox.sms.filter((m) => m.text.includes("reset-password"))).toHaveLength(1);
+    expect(resetMessages()).toHaveLength(1);
   });
 
-  it("texts a single-use link built from APP_URL, storing only a hash of the token", async () => {
+  it("emails a single-use link built from APP_URL, storing only a hash of the token", async () => {
     const { input } = await registerVerified();
     await requestReset(input.phone);
 
-    const message = outbox.sms.at(-1)!;
-    expect(message.to).toBe(input.phone.slice(1));
+    // the account's email was verified at sign-up, so the link goes there
+    const message = outbox.email.at(-1)!;
+    expect(message.to).toBe(input.email);
     expect(message.text).toContain("http://localhost:3000/auth/reset-password#token=");
-    const token = lastResetToken(input.phone);
+    const token = lastResetToken(input.email);
 
     const { resets } = await collections();
     const stored = await resets.findOne({});
     expect(stored!.tokenHash).toBe(hashToken(token));
     expect(JSON.stringify(stored)).not.toContain(token);
+  });
+
+  it("texts the link to an older account whose phone (not email) was verified", async () => {
+    const { input } = await registerVerified();
+    await (await collections()).users.updateMany(
+      { phoneNormalized: input.phone },
+      { $set: { emailVerifiedAt: null, phoneVerifiedAt: new Date() } },
+    );
+    await requestReset(input.email);
+    const message = outbox.sms.at(-1)!;
+    expect(message.to).toBe(input.phone.slice(1));
+    expect(lastResetToken(input.phone)).toMatch(/^[A-Za-z0-9_-]{43}$/);
   });
 
   it("ignores the request's Host and forwarded headers when building the link", async () => {
@@ -62,15 +75,14 @@ describe("POST /api/auth/password/forgot", () => {
     });
     expect((await forgot(request)).status).toBe(200);
     await flushAfter();
-    expect(outbox.sms.at(-1)!.text).not.toContain("evil.example");
-    expect(outbox.sms.at(-1)!.text).toContain("http://localhost:3000/");
+    expect(outbox.email.at(-1)!.text).not.toContain("evil.example");
+    expect(outbox.email.at(-1)!.text).toContain("http://localhost:3000/");
   });
 
-  it("sends nothing to accounts that never verified their phone", async () => {
+  it("sends nothing to accounts that were never verified", async () => {
     const { input } = await registerPending();
-    const before = outbox.sms.length;
     expect((await requestReset(input.email)).status).toBe(200);
-    expect(outbox.sms.length).toBe(before);
+    expect(resetMessages()).toHaveLength(0);
   });
 
   it("rate-limits requests for one account", async () => {
@@ -80,10 +92,19 @@ describe("POST /api/auth/password/forgot", () => {
     expect(statuses).toEqual([200, 200, 200, 429]);
   });
 
-  it("is unavailable (for everyone alike) when SMS isn't configured", async () => {
+  it("is unavailable (for everyone alike) when neither email nor SMS is configured", async () => {
     vi.stubEnv("TERMII_API_KEY", "");
+    vi.stubEnv("SMTP_USER", "");
+    vi.stubEnv("SMTP_APP_PASSWORD", "");
     const res = await requestReset("someone@example.com");
     expect(res.status).toBe(503);
+  });
+
+  it("still works by email when SMS isn't configured", async () => {
+    const { input } = await registerVerified();
+    vi.stubEnv("TERMII_API_KEY", "");
+    expect((await requestReset(input.email)).status).toBe(200);
+    expect(lastResetToken(input.email)).toMatch(/^[A-Za-z0-9_-]{43}$/);
   });
 });
 
@@ -91,7 +112,7 @@ describe("POST /api/auth/password/reset", () => {
   it("sets the new password, revokes every session and works only once", async () => {
     const { input, cookie } = await registerVerified();
     await requestReset(input.email);
-    const token = lastResetToken(input.phone);
+    const token = lastResetToken(input.email);
 
     const res = await call(reset, "/api/auth/password/reset", { body: { token, password: NEW_PASSWORD } });
     expect(res.status).toBe(200);
@@ -110,7 +131,7 @@ describe("POST /api/auth/password/reset", () => {
   it("can't be used twice even concurrently", async () => {
     const { input } = await registerVerified();
     await requestReset(input.email);
-    const token = lastResetToken(input.phone);
+    const token = lastResetToken(input.email);
     const results = await Promise.all([
       call(reset, "/api/auth/password/reset", { body: { token, password: "FirstPassw0rd" } }),
       call(reset, "/api/auth/password/reset", { body: { token, password: "SecondPassw0rd" } }),
@@ -121,7 +142,7 @@ describe("POST /api/auth/password/reset", () => {
   it("rejects expired tokens", async () => {
     const { input } = await registerVerified();
     await requestReset(input.email);
-    const token = lastResetToken(input.phone);
+    const token = lastResetToken(input.email);
     await (await collections()).resets.updateMany({}, { $set: { expiresAt: new Date(Date.now() - 1000) } });
     const res = await call(reset, "/api/auth/password/reset", { body: { token, password: NEW_PASSWORD } });
     expect(res.status).toBe(400);
@@ -131,9 +152,9 @@ describe("POST /api/auth/password/reset", () => {
   it("retires older links when a new one is requested", async () => {
     const { input } = await registerVerified();
     await requestReset(input.email);
-    const first = lastResetToken(input.phone);
+    const first = lastResetToken(input.email);
     await requestReset(input.email);
-    const second = lastResetToken(input.phone);
+    const second = lastResetToken(input.email);
 
     expect((await call(reset, "/api/auth/password/reset", { body: { token: first, password: NEW_PASSWORD } })).status).toBe(400);
     expect((await call(reset, "/api/auth/password/reset", { body: { token: second, password: NEW_PASSWORD } })).status).toBe(200);
@@ -146,7 +167,7 @@ describe("POST /api/auth/password/reset", () => {
     const { input } = await registerVerified();
     await requestReset(input.email);
     const weak = await call(reset, "/api/auth/password/reset", {
-      body: { token: lastResetToken(input.phone), password: "short" },
+      body: { token: lastResetToken(input.email), password: "short" },
     });
     expect(weak.status).toBe(400);
     if (weak.json.ok) throw new Error("expected failure");

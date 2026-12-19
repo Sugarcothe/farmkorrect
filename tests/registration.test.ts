@@ -3,29 +3,33 @@ import { POST as register } from "@/app/api/auth/register/route";
 import { collections, userByPhone } from "./support/db";
 import { newRegistration, registerPending, registerVerified } from "./support/flows";
 import { call } from "./support/http";
-import { lastOtp, outbox } from "./support/outbox";
+import { lastOtp, otpEmails, outbox } from "./support/outbox";
 
 describe("POST /api/auth/register", () => {
-  it("creates an unverified account, texts a code and sets a pending session cookie", async () => {
+  it("creates an unverified account, emails a code and sets a pending session cookie", async () => {
     const input = newRegistration({ email: "  Ada@Example.COM ", phone: "0803 555 0101" });
     const res = await call(register, "/api/auth/register", { body: input });
 
     expect(res.status).toBe(201);
-    expect(res.json).toEqual({ ok: true, data: { phone: "+2348035550101" } });
+    expect(res.json).toEqual({ ok: true, data: { phone: "+2348035550101", email: "ada@example.com" } });
 
     const user = await userByPhone("+2348035550101");
     expect(user).toMatchObject({
       emailNormalized: "ada@example.com",
       status: "pending_verification",
       phoneVerifiedAt: null,
+      emailVerifiedAt: null,
       role: "poultry-farmer",
     });
     expect(user!.passwordHash).toMatch(/^\$argon2id\$/);
     expect(user!.passwordHash).not.toContain(input.password);
 
-    expect(outbox.sms).toHaveLength(1);
-    expect(outbox.sms[0].to).toBe("2348035550101");
-    const code = lastOtp("+2348035550101");
+    // the code goes to the email address over SMTP, not by SMS
+    expect(outbox.sms).toHaveLength(0);
+    expect(otpEmails()).toHaveLength(1);
+    expect(otpEmails()[0].to).toBe("ada@example.com");
+    expect(otpEmails()[0].from).toBe("Farm Korret Nig <noreply@farmkorret.test>");
+    const code = lastOtp("ada@example.com");
 
     // the code is never returned, and only an HMAC of it is stored
     expect(JSON.stringify(res.json)).not.toContain(code);
@@ -51,6 +55,7 @@ describe("POST /api/auth/register", () => {
     );
     expect(await (await collections()).users.countDocuments()).toBe(0);
     expect(outbox.sms).toHaveLength(0);
+    expect(outbox.email).toHaveLength(0);
   });
 
   it("rejects an email that belongs to a verified account without touching that account", async () => {
@@ -95,26 +100,53 @@ describe("POST /api/auth/register", () => {
     expect(res.sessionCookie).not.toBe(pendingCookie);
   });
 
-  it("does not keep an account when the SMS can't be sent, so the user can retry", async () => {
-    outbox.smsFailing = true;
+  it("does not keep an account when the email can't be sent, so the user can retry", async () => {
+    outbox.emailFailing = true;
     const input = newRegistration();
     const res = await call(register, "/api/auth/register", { body: input });
     expect(res.status).toBe(502);
     expect(res.sessionCookie).toBeUndefined();
     expect(await userByPhone(input.phone)).toBeNull();
+    expect(res.json).toMatchObject({ ok: false, error: expect.stringMatching(/email address/) });
 
-    outbox.smsFailing = false;
+    outbox.emailFailing = false;
     const retry = await call(register, "/api/auth/register", { body: input });
     expect(retry.status).toBe(201);
   });
 
-  it("refuses sign-up when SMS isn't configured, before creating anything", async () => {
-    vi.stubEnv("TERMII_API_KEY", "");
+  it("refuses sign-up when email isn't configured, before creating anything", async () => {
+    vi.stubEnv("SMTP_USER", "");
+    vi.stubEnv("SMTP_APP_PASSWORD", "");
     const input = newRegistration();
     const res = await call(register, "/api/auth/register", { body: input });
     expect(res.status).toBe(503);
     expect(await userByPhone(input.phone)).toBeNull();
-    expect(outbox.sms).toHaveLength(0);
+    expect(outbox.email).toHaveLength(0);
+  });
+
+  it("doesn't need SMS to be configured", async () => {
+    vi.stubEnv("TERMII_API_KEY", "");
+    const input = newRegistration();
+    expect((await call(register, "/api/auth/register", { body: input })).status).toBe(201);
+    expect(lastOtp(input.email)).toMatch(/^\d{6}$/);
+  });
+
+  it("refuses half-configured SMTP without revealing the configuration", async () => {
+    vi.stubEnv("SMTP_APP_PASSWORD", "");
+    const res = await call(register, "/api/auth/register", { body: newRegistration() });
+    expect(res.status).toBeGreaterThanOrEqual(500);
+    expect(JSON.stringify(res.json)).not.toMatch(/SMTP|noreply@farmkorret\.test/);
+  });
+
+  it("connects to Gmail over TLS by default, with the app password's spaces removed", async () => {
+    vi.stubEnv("SMTP_APP_PASSWORD", "abcd efgh ijkl mnop");
+    await registerPending();
+    expect(outbox.smtpTransports.at(-1)).toMatchObject({
+      host: "smtp.gmail.com",
+      port: 465,
+      secure: true,
+      auth: { user: "noreply@farmkorret.test", pass: "abcdefghijklmnop" },
+    });
   });
 
   it("allows only one account when the same details are submitted concurrently", async () => {
@@ -137,24 +169,26 @@ describe("POST /api/auth/register", () => {
   });
 });
 
-describe("development SMS console", () => {
+describe("development email console", () => {
   it("prints the code to the server console when enabled outside production", async () => {
-    vi.stubEnv("TERMII_API_KEY", "");
-    vi.stubEnv("SMS_DEV_CONSOLE", "true");
+    vi.stubEnv("SMTP_USER", "");
+    vi.stubEnv("SMTP_APP_PASSWORD", "");
+    vi.stubEnv("EMAIL_DEV_CONSOLE", "true");
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
     const input = newRegistration();
 
     const res = await call(register, "/api/auth/register", { body: input });
     expect(res.status).toBe(201);
-    expect(outbox.sms).toHaveLength(0);
-    expect(String(info.mock.calls.at(-1)?.[0])).toMatch(/\[dev sms\].*\b\d{6}\b/);
+    expect(outbox.email).toHaveLength(0);
+    expect(String(info.mock.calls.at(-1)?.[0])).toMatch(/\[dev email\][\s\S]*\b\d{6}\b/);
     expect((await userByPhone(input.phone))!.status).toBe("pending_verification");
     info.mockRestore();
   });
 
   it("is ignored in production", async () => {
-    vi.stubEnv("TERMII_API_KEY", "");
-    vi.stubEnv("SMS_DEV_CONSOLE", "true");
+    vi.stubEnv("SMTP_USER", "");
+    vi.stubEnv("SMTP_APP_PASSWORD", "");
+    vi.stubEnv("EMAIL_DEV_CONSOLE", "true");
     vi.stubEnv("NODE_ENV", "production");
     const res = await call(register, "/api/auth/register", { body: newRegistration() });
     expect(res.status).toBe(503);

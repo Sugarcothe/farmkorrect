@@ -38,7 +38,7 @@ import { newRegistration, registerPending, registerVerified } from "./support/fl
 import { call, dataOf, ORIGIN, type CallOptions, type CallResult } from "./support/http";
 import { flushAfter, lastResetToken, outbox } from "./support/outbox";
 import { completeCheckout, signedChargeEvent, TEST_PAYSTACK_KEY } from "./support/paystack";
-import { ACCESS, addBankAccount, merchant, paidOrder, ZENITH } from "./support/wallet";
+import { ACCESS, addBankAccount, merchant as verifiedMerchant, paidOrder, ZENITH } from "./support/wallet";
 
 // Notifications are only ever created by the server from events it has
 // recorded: these tests drive real orders, payments (through the fake
@@ -87,6 +87,26 @@ function enablePush() {
   push.sent.length = 0;
   push.failWith = 0;
   for (const [key, value] of Object.entries(FAKE_VAPID)) vi.stubEnv(key, value);
+}
+
+/**
+ * An account whose phone was verified and whose email wasn't: what sign-up
+ * produced while verification codes went by SMS. These scenarios exercise the
+ * SMS channel, so they start from that state; a test that wants email marks
+ * the address verified itself.
+ */
+async function merchant(role?: "poultry-farmer" | "veterinarian") {
+  const account = await verifiedMerchant(role);
+  await (await collections()).users.updateOne(
+    { _id: account.userId },
+    { $set: { phoneVerifiedAt: new Date(), emailVerifiedAt: null } },
+  );
+  return account;
+}
+
+/** Forgets the verification-code emails sent while accounts were created. */
+function clearSignupEmail() {
+  outbox.email.length = 0;
 }
 
 function enableEmail() {
@@ -357,7 +377,7 @@ describe("notification preferences", () => {
     expect(data.preferences.reviews).toEqual({ email: false, sms: false, push: true });
     expect(data.preferences.security).toEqual({ email: true, sms: true, push: true });
     expect(data.mandatory).toEqual(["security"]);
-    // email isn't set up in tests and no address is verified; SMS goes to the verified phone
+    // the address isn't verified, so email can't reach it; SMS goes to the verified phone
     expect(data.channels.email.available).toBe(false);
     expect(data.channels.sms.available).toBe(true);
     expect(data.channels.push).toEqual({ available: false, note: "Push notifications aren't set up yet." });
@@ -776,11 +796,13 @@ describe("email", () => {
     await (await collections()).users.updateOne({ _id: seller.userId }, { $set: { emailVerifiedAt: new Date() } });
     const order = await place(buyer.cookie, product.id);
     await pay(buyer.cookie, order.id);
+    clearSignupEmail();
     await runNotificationJob();
     const { deliveries } = await collections();
+    // sent over SMTP (the fake server in tests/support/setup.ts), which takes precedence over Resend
     expect(await deliveries.findOne({ recipientUserId: seller.userId, channel: "email" })).toMatchObject({
       state: "sent",
-      providerMessageId: "email-1",
+      providerMessageId: "<email-1@test>",
     });
     expect(outbox.email).toHaveLength(1);
     expect(outbox.email[0].text).toContain(`http://localhost:3000/sales/${order.id}`);
@@ -800,13 +822,16 @@ describe("email", () => {
     expect(text).toContain("http://localhost:3000/orders");
   });
 
-  it("skips email when Resend isn't configured", async () => {
+  it("skips email when no email provider is configured", async () => {
     enableEmail();
     const { seller, buyer, product } = await market();
     await (await collections()).users.updateOne({ _id: seller.userId }, { $set: { emailVerifiedAt: new Date() } });
     const order = await place(buyer.cookie, product.id);
     await pay(buyer.cookie, order.id);
     vi.stubEnv("RESEND_API_KEY", "");
+    vi.stubEnv("SMTP_USER", "");
+    vi.stubEnv("SMTP_APP_PASSWORD", "");
+    clearSignupEmail();
     await runNotificationJob();
     expect(await (await collections()).deliveries.findOne({ recipientUserId: seller.userId, channel: "email" })).toMatchObject({
       state: "skipped",
@@ -917,7 +942,7 @@ describe("password changes", () => {
     const user = (await (await collections()).users.findOne({ phoneNormalized: input.phone }))!;
     await call(forgotRoute, "/api/auth/password/forgot", { body: { identifier: input.phone } });
     await flushAfter();
-    const token = lastResetToken(input.phone);
+    const token = lastResetToken(input.email);
     expect(await stored(user._id)).toEqual([]);
 
     const body = { token, password: "BrandNewPassw0rd" };

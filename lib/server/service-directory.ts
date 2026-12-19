@@ -27,7 +27,7 @@ import { parseId } from "./vet-directory";
 // filters it was made for. There are no ratings, job counts, distances or
 // ETAs: nothing records them.
 
-export const SERVICE_DIRECTORY_UNVERIFIED = "Verify your phone number before browsing services.";
+export const SERVICE_DIRECTORY_UNVERIFIED = "Verify your account before browsing services.";
 export const MARKETPLACE_SERVICE_NOT_FOUND = "We couldn't find that service. It may not be taking bookings right now.";
 export const BAD_SERVICE_CURSOR = "This list has changed. Start the search again.";
 

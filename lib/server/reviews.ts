@@ -43,7 +43,7 @@ import { parseObjectId, PRODUCT_NOT_FOUND } from "./products";
 // made here; after changing a review's status directly in the database, run
 // `npm run db:rebuild-search` to bring the summaries back in line.
 
-export const REVIEWS_UNVERIFIED = "Verify your phone number before using the Market.";
+export const REVIEWS_UNVERIFIED = "Verify your account before using the Market.";
 export const REVIEW_NOT_FOUND = "We couldn't find that review.";
 export const ALREADY_REVIEWED = "You've already reviewed this product. You can edit your review from My Reviews.";
 

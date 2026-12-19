@@ -8,9 +8,25 @@ import { outbox, resetOutbox } from "./outbox";
 import { fakePaystack, resetPaystack, TEST_PAYSTACK_KEY } from "./paystack";
 
 // Each test file gets a throwaway MongoDB replica set (transactions need one),
-// and every outbound HTTP request is intercepted: SMS and email requests are
-// captured in the outbox and nothing ever reaches Termii, Resend, Cloudinary
-// or Paystack.
+// and every outbound request is intercepted: SMS and email are captured in
+// the outbox and nothing ever reaches Termii, an SMTP server, Resend,
+// Cloudinary or Paystack.
+
+// SMTP: no connection is ever opened; sent mail lands in the outbox
+vi.mock("nodemailer", async () => {
+  const { outbox } = await import("./outbox");
+  const createTransport = (options: Record<string, unknown>) => {
+    outbox.smtpTransports.push(options);
+    return {
+      sendMail: async (mail: { from: string; to: string; subject: string; text: string }) => {
+        outbox.email.push({ to: mail.to, subject: mail.subject, text: mail.text, from: mail.from });
+        if (outbox.emailFailing) throw Object.assign(new Error("Message failed"), { code: "EENVELOPE" });
+        return { accepted: [mail.to], rejected: [], messageId: `<email-${outbox.email.length}@test>` };
+      },
+    };
+  };
+  return { default: { createTransport }, createTransport };
+});
 
 vi.mock("next/server", async (importOriginal) => {
   const actual = await importOriginal<typeof import("next/server")>();
@@ -28,6 +44,14 @@ const TEST_ENV: Record<string, string> = {
   TERMII_BASE_URL: "https://termii.invalid",
   TERMII_CHANNEL: "dnd",
   SMS_DEV_CONSOLE: "",
+  // a placeholder, never a real credential: nodemailer is mocked above
+  SMTP_USER: "noreply@farmkorret.test",
+  SMTP_APP_PASSWORD: "test-placeholder",
+  SMTP_HOST: "",
+  SMTP_PORT: "",
+  SMTP_FROM: "",
+  EMAIL_DEV_CONSOLE: "",
+  OTP_FIXED_CODE: "",
   RESEND_API_KEY: "",
   EMAIL_FROM: "",
   CLOUDINARY_URL: "",

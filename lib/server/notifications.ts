@@ -1071,4 +1071,4 @@ export async function removePushSubscription(userId: ObjectId, endpoint: string)
   return result.deletedCount > 0;
 }
 
-export const NOTIFICATIONS_UNVERIFIED = "Verify your phone number to see your notifications.";
+export const NOTIFICATIONS_UNVERIFIED = "Verify your account to see your notifications.";

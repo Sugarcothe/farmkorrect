@@ -26,6 +26,7 @@ export type AccountSummary = {
   /** e.g. a•••@example.com */
   emailMasked: string;
   phoneVerified: boolean;
+  emailVerified: boolean;
   createdAt: string;
 };
 

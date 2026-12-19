@@ -10,6 +10,8 @@ export type OnboardingState = {
   fullName?: string;
   /** E.164, e.g. +2348123456789 */
   phone?: string;
+  /** where the verification code was emailed */
+  email?: string;
   /** set only after the server confirms the OTP */
   phoneVerified?: boolean;
   /** set only after the server saves the farm */

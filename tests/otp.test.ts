@@ -6,7 +6,7 @@ import { POST as saveFarm } from "@/app/api/farms/route";
 import { collections, userByPhone } from "./support/db";
 import { FARM, registerPending } from "./support/flows";
 import { call } from "./support/http";
-import { lastOtp, outbox } from "./support/outbox";
+import { lastOtp, otpEmails, outbox } from "./support/outbox";
 
 function wrong(code: string) {
   return String((Number(code) + 1) % 1_000_000).padStart(6, "0");
@@ -24,7 +24,7 @@ describe("POST /api/auth/otp/verify", () => {
   it("activates the account and swaps the pending session for a new full one", async () => {
     const { input, pendingCookie } = await registerPending();
     const res = await call(verify, "/api/auth/otp/verify", {
-      body: { phone: input.phone, code: lastOtp(input.phone) },
+      body: { phone: input.phone, code: lastOtp(input.email) },
       cookie: pendingCookie,
     });
 
@@ -35,7 +35,9 @@ describe("POST /api/auth/otp/verify", () => {
 
     const user = await userByPhone(input.phone);
     expect(user!.status).toBe("active");
-    expect(user!.phoneVerifiedAt).toBeInstanceOf(Date);
+    // the code was emailed, so it proves the email address (not the phone)
+    expect(user!.emailVerifiedAt).toBeInstanceOf(Date);
+    expect(user!.phoneVerifiedAt).toBeNull();
     expect(user!.pendingExpiresAt).toBeUndefined();
 
     // the pre-verification token is dead; the new one is a full session
@@ -46,7 +48,7 @@ describe("POST /api/auth/otp/verify", () => {
   it("rejects a wrong code, counts the attempt and leaves the account unverified", async () => {
     const { input, pendingCookie } = await registerPending();
     const res = await call(verify, "/api/auth/otp/verify", {
-      body: { phone: input.phone, code: wrong(lastOtp(input.phone)) },
+      body: { phone: input.phone, code: wrong(lastOtp(input.email)) },
       cookie: pendingCookie,
     });
     expect(res.status).toBe(400);
@@ -57,7 +59,7 @@ describe("POST /api/auth/otp/verify", () => {
 
   it("locks the code after five wrong attempts, even if the right code follows", async () => {
     const { input, pendingCookie } = await registerPending();
-    const code = lastOtp(input.phone);
+    const code = lastOtp(input.email);
     for (let i = 0; i < 5; i++)
       await call(verify, "/api/auth/otp/verify", { body: { phone: input.phone, code: wrong(code) }, cookie: pendingCookie });
 
@@ -68,7 +70,7 @@ describe("POST /api/auth/otp/verify", () => {
 
   it("never lets parallel guesses exceed the attempt limit", async () => {
     const { input, pendingCookie } = await registerPending();
-    const code = lastOtp(input.phone);
+    const code = lastOtp(input.email);
     await Promise.all(
       Array.from({ length: 12 }, () =>
         call(verify, "/api/auth/otp/verify", { body: { phone: input.phone, code: wrong(code) }, cookie: pendingCookie }),
@@ -87,7 +89,7 @@ describe("POST /api/auth/otp/verify", () => {
       { $set: { expiresAt: new Date(Date.now() - 1000) } },
     );
     const res = await call(verify, "/api/auth/otp/verify", {
-      body: { phone: input.phone, code: lastOtp(input.phone) },
+      body: { phone: input.phone, code: lastOtp(input.email) },
       cookie: pendingCookie,
     });
     expect(res.status).toBe(400);
@@ -96,7 +98,7 @@ describe("POST /api/auth/otp/verify", () => {
 
   it("accepts a code only once, even when submitted twice at the same time", async () => {
     const { input, pendingCookie } = await registerPending();
-    const body = { phone: input.phone, code: lastOtp(input.phone) };
+    const body = { phone: input.phone, code: lastOtp(input.email) };
     const results = await Promise.all([
       call(verify, "/api/auth/otp/verify", { body, cookie: pendingCookie }),
       call(verify, "/api/auth/otp/verify", { body, cookie: pendingCookie }),
@@ -112,7 +114,7 @@ describe("POST /api/auth/otp/verify", () => {
   it("requires the pending session — a phone number and code alone don't verify anything", async () => {
     const { input } = await registerPending();
     const res = await call(verify, "/api/auth/otp/verify", {
-      body: { phone: input.phone, code: lastOtp(input.phone) },
+      body: { phone: input.phone, code: lastOtp(input.email) },
     });
     expect(res.status).toBe(401);
     expect((await userByPhone(input.phone))!.status).toBe("pending_verification");
@@ -122,7 +124,7 @@ describe("POST /api/auth/otp/verify", () => {
     const a = await registerPending();
     const b = await registerPending();
     const res = await call(verify, "/api/auth/otp/verify", {
-      body: { phone: b.input.phone, code: lastOtp(b.input.phone) },
+      body: { phone: b.input.phone, code: lastOtp(b.input.email) },
       cookie: a.pendingCookie,
     });
     expect(res.status).toBe(400);
@@ -143,18 +145,20 @@ describe("POST /api/auth/otp/resend", () => {
     const res = await call(resend, "/api/auth/otp/resend", { body: { phone: input.phone }, cookie: pendingCookie });
     expect(res.status).toBe(429);
     expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
-    expect(outbox.sms).toHaveLength(1);
+    expect(otpEmails()).toHaveLength(1);
   });
 
   it("sends a new code after the cooldown and retires the old one", async () => {
     const { input, pendingCookie } = await registerPending();
-    const oldCode = lastOtp(input.phone);
+    const oldCode = lastOtp(input.email);
     await expireCooldown(input.phone);
 
     const res = await call(resend, "/api/auth/otp/resend", { body: { phone: input.phone }, cookie: pendingCookie });
     expect(res.status).toBe(200);
-    expect(outbox.sms).toHaveLength(2);
-    const newCode = lastOtp(input.phone);
+    expect(otpEmails()).toHaveLength(2);
+    expect(otpEmails()[1].to).toBe(input.email);
+    expect(outbox.sms).toHaveLength(0);
+    const newCode = lastOtp(input.email);
 
     if (newCode !== oldCode) {
       const stale = await call(verify, "/api/auth/otp/verify", {
@@ -170,14 +174,14 @@ describe("POST /api/auth/otp/resend", () => {
     expect(fresh.status).toBe(200);
   });
 
-  it("reports a failed SMS and lets the user try again straight away", async () => {
+  it("reports a failed email and lets the user try again straight away", async () => {
     const { input, pendingCookie } = await registerPending();
     await expireCooldown(input.phone);
-    outbox.smsFailing = true;
+    outbox.emailFailing = true;
     const failed = await call(resend, "/api/auth/otp/resend", { body: { phone: input.phone }, cookie: pendingCookie });
     expect(failed.status).toBe(502);
 
-    outbox.smsFailing = false;
+    outbox.emailFailing = false;
     const retry = await call(resend, "/api/auth/otp/resend", { body: { phone: input.phone }, cookie: pendingCookie });
     expect(retry.status).toBe(200);
   });
@@ -186,6 +190,6 @@ describe("POST /api/auth/otp/resend", () => {
     const { input } = await registerPending();
     const res = await call(resend, "/api/auth/otp/resend", { body: { phone: input.phone } });
     expect(res.status).toBe(401);
-    expect(outbox.sms).toHaveLength(1);
+    expect(otpEmails()).toHaveLength(1);
   });
 });

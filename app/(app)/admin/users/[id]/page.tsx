@@ -53,7 +53,12 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
             ["Name", account.fullName],
             ["Role", ROLE_LABELS[account.role]],
             ["Phone", `${account.phoneMasked}${account.phoneVerified ? " (verified)" : " (not verified)"}`],
-            ["Email", account.emailMasked || "None"],
+            [
+              "Email",
+              account.emailMasked
+                ? `${account.emailMasked}${account.emailVerified ? " (verified)" : " (not verified)"}`
+                : "None",
+            ],
             ["Joined", formatDate(account.createdAt)],
             ["User id", account.id],
             [

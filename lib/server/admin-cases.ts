@@ -144,7 +144,7 @@ export async function listAssignees(type: CaseType): Promise<Assignee[]> {
       {
         _id: { $in: [...roleOf.keys()].map((id) => new ObjectId(id)) },
         status: "active",
-        phoneVerifiedAt: { $ne: null },
+        $or: [{ emailVerifiedAt: { $ne: null } }, { phoneVerifiedAt: { $ne: null } }],
       },
       { projection: { fullName: 1 } },
     )

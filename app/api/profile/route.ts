@@ -9,7 +9,7 @@ import { queueDirectoryRefresh } from "@/lib/server/vet-directory";
 // whose profile is read or changed always comes from the session, and the
 // role that decides which fields may change comes from the stored account.
 
-const UNVERIFIED = "Verify your phone number before managing your profile.";
+const UNVERIFIED = "Verify your account before managing your profile.";
 
 export const GET = route("profile", async (request) => {
   const { user } = await requireVerifiedRequest(request, UNVERIFIED);

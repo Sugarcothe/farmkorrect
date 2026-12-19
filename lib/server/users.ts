@@ -134,13 +134,13 @@ export async function discardPendingUser(userId: ObjectId, dbSession?: ClientSes
   }
 }
 
-/** Marks the phone verified and the account active. */
+/** Marks the email verified (the code was emailed) and the account active. */
 export async function activateUser(userId: ObjectId, dbSession?: ClientSession): Promise<boolean> {
   const now = new Date();
   const result = await (await users()).updateOne(
     { _id: userId, status: "pending_verification" },
     {
-      $set: { status: "active", phoneVerifiedAt: now, updatedAt: now },
+      $set: { status: "active", emailVerifiedAt: now, updatedAt: now },
       $unset: { pendingExpiresAt: "" },
     },
     { session: dbSession },

@@ -100,11 +100,24 @@ export function isDevSmsConsoleEnabled(): boolean {
   return process.env.NODE_ENV !== "production" && read("SMS_DEV_CONSOLE") === "true";
 }
 
+/**
+ * Local development without an email provider: when EMAIL_DEV_CONSOLE=true
+ * and no mail transport is configured, emails (including verification codes)
+ * are printed to the server console instead of sent. Codes still have to be
+ * entered and checked as normal. Never honoured in production builds.
+ */
+export function isDevEmailConsoleEnabled(): boolean {
+  return process.env.NODE_ENV !== "production" && read("EMAIL_DEV_CONSOLE") === "true";
+}
+
 export type ResendConfig = { apiKey: string; from: string };
-/** Demo only: while Termii isn't configured, every code is OTP_FIXED_CODE and no SMS is sent. */
+/**
+ * Demo only: while no email transport is configured, every verification code
+ * is OTP_FIXED_CODE and no email is sent.
+ */
 export function getFixedOtpCode(): string | null {
   const code = read("OTP_FIXED_CODE");
-  if (!code || getTermiiConfig() !== null) return null;
+  if (!code || getSmtpConfig() !== null || getResendConfig() !== null) return null;
   if (!/^\d{6}$/.test(code)) throw new ConfigError("OTP_FIXED_CODE must be exactly six digits.");
   return code;
 }
@@ -229,7 +242,43 @@ export function getOrderJobSecret(): string | null {
   return secret;
 }
 
-/** null when email delivery hasn't been configured */
+export type SmtpConfig = {
+  host: string;
+  port: number;
+  /** implicit TLS (port 465); otherwise STARTTLS is required */
+  secure: boolean;
+  user: string;
+  password: string;
+  from: string;
+};
+
+/**
+ * null when SMTP hasn't been configured. Defaults suit Gmail: SMTP_USER is
+ * the Gmail address and SMTP_APP_PASSWORD a Google app password (not the
+ * account password). Server-only; the password is never logged or echoed.
+ */
+export function getSmtpConfig(): SmtpConfig | null {
+  const user = read("SMTP_USER");
+  // Google shows app passwords in groups of four ("abcd efgh ijkl mnop")
+  const password = read("SMTP_APP_PASSWORD")?.replace(/\s+/g, "");
+  if (!user && !password) return null;
+  if (!user || !password) throw new ConfigError("SMTP_USER and SMTP_APP_PASSWORD must be set together.");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(user)) throw new ConfigError("SMTP_USER must be an email address.");
+
+  const host = read("SMTP_HOST") ?? "smtp.gmail.com";
+  if (!/^[A-Za-z0-9.-]+$/.test(host)) throw new ConfigError("SMTP_HOST must be a host name.");
+  const portRaw = read("SMTP_PORT") ?? "465";
+  if (!/^\d{1,5}$/.test(portRaw) || Number(portRaw) < 1 || Number(portRaw) > 65535)
+    throw new ConfigError("SMTP_PORT must be a port number.");
+  const port = Number(portRaw);
+
+  // Gmail rewrites the From address to the signed-in account anyway, so it
+  // defaults to that, with the app's name shown
+  const from = read("SMTP_FROM") ?? `Farm Korret Nig <${user}>`;
+  return { host, port, secure: port === 465, user, password, from };
+}
+
+/** null when email delivery through Resend hasn't been configured */
 export function getResendConfig(): ResendConfig | null {
   const apiKey = read("RESEND_API_KEY");
   const from = read("EMAIL_FROM");

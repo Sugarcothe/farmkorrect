@@ -42,10 +42,11 @@ export default function SignIn() {
       setOnboarded();
       const next = res.data;
       if (next.next === "verify") {
-        // the account exists but its phone was never confirmed: finish that first
+        // the account exists but was never verified: finish that first
         updateOnboarding({
           fullName: next.fullName,
           phone: next.phone,
+          email: next.email,
           phoneVerified: false,
           setupComplete: false,
         });

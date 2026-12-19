@@ -10,11 +10,11 @@ import {
   sessionCookie,
   tooManyRequests,
 } from "@/lib/server/http";
-import { issueChallenge, markChallengeDelivered, markChallengeUndelivered, otpMessage } from "@/lib/server/otp";
+import { issueChallenge, markChallengeDelivered, markChallengeUndelivered } from "@/lib/server/otp";
+import { sendVerificationCode } from "@/lib/server/otp-email";
 import { burnPasswordCheck, verifyPassword } from "@/lib/server/passwords";
 import { hit, peek, reset } from "@/lib/server/rate-limit";
 import { createSession, readSessionToken, revokeSessionToken } from "@/lib/server/sessions";
-import { sendSms } from "@/lib/server/sms/termii";
 import { findUserByIdentifier } from "@/lib/server/users";
 import { parseLogin } from "@/lib/server/validation";
 
@@ -28,7 +28,7 @@ const ACCOUNT_SUSPENDED = "This account is suspended. Contact Farm Korret suppor
 //
 // Every successful login starts a brand-new session (and revokes the one the
 // browser had), so a session id can't be planted before login. Accounts that
-// never verified their phone only get a "pending" session and a fresh code.
+// were never verified only get a "pending" session and a fresh emailed code.
 // Suspended accounts get no session at all.
 export const POST = route("login", async (request) => {
   assertSameOrigin(request);
@@ -68,12 +68,15 @@ export const POST = route("login", async (request) => {
         await markChallengeUndelivered(issued.challengeId);
         throw tooManyRequests(perPhone.retryAfterSeconds, "You've asked for too many codes. Please try again later.");
       }
-      const delivery = await sendSms(user.phoneNormalized, otpMessage(issued.code));
+      const delivery = await sendVerificationCode(
+        { email: user.emailNormalized, fullName: user.fullName },
+        issued.code,
+      );
       if (!delivery.delivered) {
         await markChallengeUndelivered(issued.challengeId);
         throw new HttpError(
           502,
-          "Your phone number still needs verifying, but we couldn't send a code. Please try again in a moment.",
+          "Your account still needs verifying, but we couldn't email a code. Please try again in a moment.",
         );
       }
       await markChallengeDelivered(issued.challengeId);
@@ -81,7 +84,7 @@ export const POST = route("login", async (request) => {
     const pending = await createSession(user._id, "pending");
     const headers = new Headers({ "Set-Cookie": sessionCookie(pending.token, pending.maxAgeSeconds) });
     return ok<LoginResponse>(
-      { next: "verify", phone: user.phoneNormalized, fullName: user.fullName },
+      { next: "verify", phone: user.phoneNormalized, email: user.emailNormalized, fullName: user.fullName },
       { headers },
     );
   }

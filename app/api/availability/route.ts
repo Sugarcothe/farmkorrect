@@ -7,7 +7,7 @@ import type { AvailabilityResponse } from "@/lib/vets/types";
 // The signed-in veterinarian's booking settings: whether they're listed in
 // Find a Vet, where and when they work, and days off. PUT replaces them all.
 
-const UNVERIFIED = "Verify your phone number before managing your availability.";
+const UNVERIFIED = "Verify your account before managing your availability.";
 
 export const GET = route("availability", async (request) => {
   const { user } = await requireVerifiedRequest(request, UNVERIFIED);

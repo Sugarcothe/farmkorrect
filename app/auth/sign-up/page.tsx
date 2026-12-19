@@ -62,10 +62,11 @@ export default function SignUp() {
     setFormError(null);
     const phone = normalizePhone(v.phone)!;
     const fullName = v.fullName.trim();
+    const email = v.email.trim().toLowerCase();
     const res = await register({
       role,
       fullName,
-      email: v.email.trim().toLowerCase(),
+      email,
       phone,
       password: v.password,
     });
@@ -73,6 +74,7 @@ export default function SignUp() {
       updateOnboarding({
         fullName,
         phone,
+        email: res.data.email,
         phoneVerified: false,
         setupComplete: false,
       });

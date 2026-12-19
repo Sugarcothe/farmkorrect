@@ -10,7 +10,6 @@ import {
 import { OtpInput } from "@/components/auth/otp-input";
 import { Button } from "@/components/ui/button";
 import { resendOtp, verifyOtp } from "@/lib/auth/api";
-import { maskPhone } from "@/lib/auth/validation";
 import { updateOnboarding, useOnboardingStep } from "@/lib/onboarding";
 
 const CODE_LENGTH = 6;
@@ -36,6 +35,7 @@ export default function Verify() {
 
   if (!onboarding?.phone) return null;
   const phone = onboarding.phone;
+  const email = onboarding.email;
   const code = digits.join("");
 
   function handleDigitsChange(next: string[]) {
@@ -87,14 +87,21 @@ export default function Verify() {
           id="otp-title"
           className="text-[1.625rem] leading-tight font-bold tracking-tight"
         >
-          Verify Your Phone
+          Verify Your Email
         </h1>
         <p className="mx-auto mt-2 max-w-xs text-sm leading-relaxed text-muted-foreground">
-          We sent a 6-digit secure code to{" "}
-          <strong className="font-semibold whitespace-nowrap text-foreground">
-            {maskPhone(phone)}
-          </strong>
+          We emailed a 6-digit secure code to{" "}
+          {email ? (
+            <strong className="font-semibold break-all text-foreground">
+              {email}
+            </strong>
+          ) : (
+            "your email address"
+          )}
           . Enter the code below to complete registration.
+        </p>
+        <p className="mx-auto mt-2 max-w-xs text-xs text-muted-foreground">
+          Can&apos;t find it? Check your spam or promotions folder.
         </p>
       </div>
 

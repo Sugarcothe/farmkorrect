@@ -76,7 +76,7 @@ export function isFullyAuthenticated(active: ActiveSession | null): active is Ac
     !!active &&
     active.session.kind === "full" &&
     active.user.status === "active" &&
-    active.user.phoneVerifiedAt !== null
+    (active.user.emailVerifiedAt !== null || active.user.phoneVerifiedAt !== null)
   );
 }
 
