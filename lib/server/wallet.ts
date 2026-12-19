@@ -8,7 +8,7 @@ import { payoutDestination, payoutsEnabled } from "./payouts";
 // What the Wallet screens and /api/wallet* read. Everything is derived from
 // the ledger for the user in the session.
 
-export const WALLET_UNVERIFIED = "Verify your phone number to use your wallet.";
+export const WALLET_UNVERIFIED = "Verify your account to use your wallet.";
 export const RECENT_COUNT = 5;
 export const PAGE_SIZE = 20;
 

@@ -7,7 +7,7 @@ import { hit, type LimitName } from "./rate-limit";
 
 // Checks shared by the product and order routes.
 
-export const ORDERS_UNVERIFIED = "Verify your phone number before using the Market.";
+export const ORDERS_UNVERIFIED = "Verify your account before using the Market.";
 
 export async function limitUser(name: LimitName, userId: ObjectId, message?: string) {
   const limit = await hit(name, userId.toHexString());

@@ -47,7 +47,7 @@ import { COMPLETABLE, ensureVisit, newVisit, toVisitRecord, visitCompletedAt, vi
 //   stays "payment_required" and is never shown as paid or confirmed.
 
 export const APPOINTMENT_NOT_FOUND = "We couldn't find that appointment.";
-export const APPOINTMENTS_UNVERIFIED = "Verify your phone number before booking a vet.";
+export const APPOINTMENTS_UNVERIFIED = "Verify your account before booking a vet.";
 export const SLOT_TAKEN = "That time is no longer available. Please choose another.";
 
 const IDEMPOTENCY_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

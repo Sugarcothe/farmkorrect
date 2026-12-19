@@ -12,7 +12,7 @@ export const POST = route("farms", async (request) => {
   const active = await getRequestSession(request);
   if (!active) throw new HttpError(401, "Your session has ended. Please log in again.");
   if (!isFullyAuthenticated(active))
-    throw new HttpError(403, "Verify your phone number before setting up your farm.");
+    throw new HttpError(403, "Verify your account before setting up your farm.");
 
   const input = parseFarm(await readJsonBody(request));
   const { farm, created } = await saveInitialFarm(active.user._id, input);

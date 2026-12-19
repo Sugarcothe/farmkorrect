@@ -9,6 +9,7 @@ import {
   tooManyRequests,
 } from "@/lib/server/http";
 import { sendPasswordReset } from "@/lib/server/password-reset";
+import { isEmailConfigured } from "@/lib/server/email/send";
 import { hit } from "@/lib/server/rate-limit";
 import { isSmsConfigured } from "@/lib/server/sms/termii";
 import { findUserByIdentifier } from "@/lib/server/users";
@@ -29,9 +30,9 @@ export const POST = route("password-forgot", async (request) => {
   const perIdentifier = await hit("resetRequestsPerIdentifier", `${identifier.kind}:${identifier.value}`);
   if (perIdentifier.limited) throw tooManyRequests(perIdentifier.retryAfterSeconds);
 
-  // with no SMS provider there is no channel to send a reset through at all
-  // (this says nothing about any particular account)
-  if (!isSmsConfigured())
+  // with neither an email nor an SMS provider there is no channel to send a
+  // reset through at all (this says nothing about any particular account)
+  if (!isEmailConfigured() && !isSmsConfigured())
     throw new HttpError(503, "Password reset isn't available right now. Please try again later.");
 
   after(async () => {

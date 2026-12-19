@@ -38,7 +38,7 @@ export async function vetCollections() {
   };
 }
 
-export const VETS_UNVERIFIED = "Verify your phone number before using Find a Vet.";
+export const VETS_UNVERIFIED = "Verify your account before using Find a Vet.";
 export const VET_NOT_FOUND = "We couldn't find that vet. They may not be taking bookings right now.";
 
 /** A strict 24-hex-digit id, or null. */

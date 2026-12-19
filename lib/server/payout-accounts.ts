@@ -24,7 +24,7 @@ import { createTransferRecipient, listBanks, PaystackError, resolveAccount, type
 // The owner always comes from the session. Full account numbers are never
 // stored or returned; recipient codes are stored but never returned.
 
-export const BANK_DETAILS_UNVERIFIED = "Verify your phone number before adding bank details.";
+export const BANK_DETAILS_UNVERIFIED = "Verify your account before adding bank details.";
 export const VERIFICATION_TTL_MS = 10 * 60_000;
 /** a confirmation that crashed mid-way stops blocking retries after this */
 const CLAIM_TIMEOUT_MS = 60_000;

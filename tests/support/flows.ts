@@ -37,11 +37,11 @@ export async function registerPending(input = newRegistration()) {
   return { input, pendingCookie: res.sessionCookie! };
 }
 
-/** Registers and verifies the phone; returns the full session cookie. */
+/** Registers and verifies the emailed code; returns the full session cookie. */
 export async function registerVerified(input = newRegistration()) {
   const { pendingCookie } = await registerPending(input);
   const res = await call(verify, "/api/auth/otp/verify", {
-    body: { phone: input.phone, code: lastOtp(input.phone) },
+    body: { phone: input.phone, code: lastOtp(input.email) },
     cookie: pendingCookie,
   });
   expect(res.status).toBe(200);

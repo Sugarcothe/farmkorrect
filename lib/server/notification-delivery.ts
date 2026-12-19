@@ -3,7 +3,7 @@ import { ObjectId } from "mongodb";
 import webpush, { WebPushError } from "web-push";
 import { MANDATORY_CATEGORIES } from "@/lib/notifications/types";
 import { getAuthConfig, getResendConfig, getTermiiConfig, getWebPushConfig } from "./config";
-import { sendEmail } from "./email/resend";
+import { sendEmail } from "./email/send";
 import type { NotificationDeliveryDoc, NotificationDoc, PushSubscriptionDoc, UserDoc } from "./models";
 import { channelAllowed, getPreferences, mayReceive, notificationCollections, sweepNotificationSync } from "./notifications";
 import { sendSms, type DeliveryResult } from "./sms/termii";

@@ -51,7 +51,7 @@ import { parseId } from "./vet-directory";
 //   the change and sent straight after it.
 
 export const BOOKING_NOT_FOUND = "We couldn't find that booking.";
-export const SERVICE_BOOKINGS_UNVERIFIED = "Verify your phone number before booking a service.";
+export const SERVICE_BOOKINGS_UNVERIFIED = "Verify your account before booking a service.";
 const SERVICE_UNAVAILABLE = "This service isn't taking bookings right now.";
 
 const IDEMPOTENCY_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

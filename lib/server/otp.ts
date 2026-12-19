@@ -5,7 +5,8 @@ import { hmac, randomOtp, safeEqualHex } from "./crypto";
 import { getDb } from "./db";
 import { COLLECTIONS, type OtpChallengeDoc, type OtpPurpose } from "./models";
 
-// Phone-verification codes. Only an HMAC of each code is stored (keyed with
+// Account-verification codes (sent by email; the stored purpose keeps its
+// original "phone_verification" name). Only an HMAC of each code is stored (keyed with
 // AUTH_SECRET and bound to the challenge id), every guess is counted before
 // it is checked, and a correct code is consumed with a conditional update so
 // it can succeed exactly once.
@@ -23,10 +24,6 @@ async function challenges() {
 
 function codeHash(challengeId: ObjectId, code: string) {
   return hmac(getAuthConfig().secret, "otp", challengeId.toHexString(), code);
-}
-
-export function otpMessage(code: string) {
-  return `Your Farm Korret Nig verification code is ${code}. It expires in 5 minutes. Never share this code with anyone.`;
 }
 
 export type IssueResult =
@@ -111,7 +108,7 @@ export async function markChallengeDelivered(challengeId: ObjectId) {
 }
 
 /**
- * The code never reached the phone: retire it and lift the cooldown so the
+ * The code never reached the user: retire it and lift the cooldown so the
  * user can ask for another straight away.
  */
 export async function markChallengeUndelivered(challengeId: ObjectId) {

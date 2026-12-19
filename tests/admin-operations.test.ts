@@ -423,7 +423,7 @@ describe("account lookup and suspension", () => {
     for (const q of [hex(target), target.phone, target.email.toUpperCase()]) {
       const res = await lookup(support, q);
       const account = dataOf(res).account;
-      expect(account).toMatchObject({ id: hex(target), status: "active", phoneVerified: true });
+      expect(account).toMatchObject({ id: hex(target), status: "active", phoneVerified: false, emailVerified: true });
       expect(account!.phoneMasked).toMatch(/\*+/);
       const text = JSON.stringify(res.json);
       expect(text).not.toContain(target.phone);

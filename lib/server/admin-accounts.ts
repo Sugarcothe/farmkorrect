@@ -38,6 +38,7 @@ const ACCOUNT_PROJECTION = {
   phoneNormalized: 1,
   emailNormalized: 1,
   phoneVerifiedAt: 1,
+  emailVerifiedAt: 1,
   suspension: 1,
   statusVersion: 1,
   createdAt: 1,
@@ -60,6 +61,7 @@ export function toAccountSummary(user: AccountFields): AccountSummary {
     phoneMasked: user.phoneNormalized ? maskPhone(user.phoneNormalized) : "",
     emailMasked: user.emailNormalized ? maskEmail(user.emailNormalized) : "",
     phoneVerified: user.phoneVerifiedAt !== null,
+    emailVerified: user.emailVerifiedAt !== null,
     createdAt: user.createdAt.toISOString(),
   };
 }

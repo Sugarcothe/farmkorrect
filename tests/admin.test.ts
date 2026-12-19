@@ -281,7 +281,7 @@ describe("admin access", () => {
     await expectNoAccess(pendingCookie, 404);
 
     const boss = await admin();
-    await (await collections()).users.updateOne({ _id: boss.userId }, { $set: { phoneVerifiedAt: null } });
+    await (await collections()).users.updateOne({ _id: boss.userId }, { $set: { phoneVerifiedAt: null, emailVerifiedAt: null } });
     await expectNoAccess(boss.cookie, 404);
   });
 

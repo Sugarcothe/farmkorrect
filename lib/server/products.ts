@@ -39,7 +39,7 @@ import { marketOffers } from "./promotions";
 // (orders keep referring to them) and never shown again.
 
 export const SELLER_ROLE: Role = "poultry-farmer";
-export const PRODUCTS_UNVERIFIED = "Verify your phone number before using the Market.";
+export const PRODUCTS_UNVERIFIED = "Verify your account before using the Market.";
 export const PRODUCT_NOT_FOUND = "We couldn't find that product. It may have been removed.";
 
 export function requireSeller(role: Role) {

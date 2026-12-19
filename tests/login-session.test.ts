@@ -6,7 +6,7 @@ import { GET as session } from "@/app/api/auth/session/route";
 import { collections, userByPhone } from "./support/db";
 import { newRegistration, registerPending, registerVerified, registerWithFarm } from "./support/flows";
 import { call, dataOf } from "./support/http";
-import { lastOtp, outbox } from "./support/outbox";
+import { lastOtp, otpEmails } from "./support/outbox";
 
 const GENERIC = "Incorrect email/phone number or password.";
 
@@ -99,13 +99,13 @@ describe("POST /api/auth/login", () => {
     expect(res.status).toBe(200);
     expect(res.json).toEqual({
       ok: true,
-      data: { next: "verify", phone: input.phone, fullName: input.fullName },
+      data: { next: "verify", phone: input.phone, email: input.email, fullName: input.fullName },
     });
-    expect(outbox.sms).toHaveLength(2);
+    expect(otpEmails()).toHaveLength(2);
     expect((await call(session, "/api/auth/session", { cookie: res.sessionCookie })).status).toBe(401);
 
     const verified = await call(verify, "/api/auth/otp/verify", {
-      body: { phone: input.phone, code: lastOtp(input.phone) },
+      body: { phone: input.phone, code: lastOtp(input.email) },
       cookie: res.sessionCookie,
     });
     expect(verified.status).toBe(200);

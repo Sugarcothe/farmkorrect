@@ -167,7 +167,7 @@ export type UserProfileDoc = {
 };
 
 /**
- * "pending" sessions only allow phone verification and code resends for a
+ * "pending" sessions only allow account verification and code resends for a
  * freshly registered (or logged-in but unverified) account; "full" sessions
  * are issued once the phone is verified.
  */

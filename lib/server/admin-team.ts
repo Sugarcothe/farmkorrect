@@ -105,11 +105,14 @@ export async function getTeam(): Promise<TeamOverview> {
 }
 
 /** Why a role can't be granted to this account, or null. */
-function grantBlocker(access: AdminAccess, user: Pick<UserDoc, "_id" | "status" | "phoneVerifiedAt">): string | null {
+function grantBlocker(
+  access: AdminAccess,
+  user: Pick<UserDoc, "_id" | "status" | "phoneVerifiedAt" | "emailVerifiedAt">,
+): string | null {
   if (user._id.equals(access.user._id)) return "You can't change your own admin role.";
   if (isRootAdminId(user._id)) return "This is a root admin, managed in server configuration.";
   if (user.status !== "active") return "Only active accounts can be given an admin role.";
-  if (!user.phoneVerifiedAt) return "Only accounts with a verified phone number can be given an admin role.";
+  if (!user.emailVerifiedAt && !user.phoneVerifiedAt) return "Only verified accounts can be given an admin role.";
   return null;
 }
 
@@ -220,7 +223,7 @@ export async function grantRole(access: AdminAccess, request: GrantRoleRequest):
   try {
     await inTransaction(async (session) => {
       const now = new Date();
-      const user = await users.findOne({ _id: userId }, { projection: { status: 1, phoneVerifiedAt: 1 }, session });
+      const user = await users.findOne({ _id: userId }, { projection: { status: 1, phoneVerifiedAt: 1, emailVerifiedAt: 1 }, session });
       if (!user) throw new HttpError(404, "We couldn't find that account.");
       const blocked = grantBlocker(access, user);
       if (blocked) throw new HttpError(409, blocked);

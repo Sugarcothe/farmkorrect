@@ -1,20 +1,16 @@
 import "server-only";
 import { getResendConfig } from "../config";
 import type { DeliveryResult } from "../sms/termii";
+import type { EmailMessage } from "./send";
 
 // Transactional email through Resend's REST API (POST /emails). Recipients and
 // contents are never logged.
 
-export function isEmailConfigured(): boolean {
+export function isResendConfigured(): boolean {
   return getResendConfig() !== null;
 }
 
-export async function sendEmail(message: {
-  to: string;
-  subject: string;
-  text: string;
-  html: string;
-}): Promise<DeliveryResult> {
+export async function sendViaResend(message: EmailMessage): Promise<DeliveryResult> {
   const config = getResendConfig();
   if (!config) return { delivered: false, reason: "not_configured" };
 

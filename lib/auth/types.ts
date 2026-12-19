@@ -69,14 +69,16 @@ export type NewPasswordRequest = {
 // Response payloads (the `data` of a successful ApiResult).
 
 export type RegisterResponse = {
-  /** E.164 number the verification code was sent to */
+  /** E.164 number of the new account (identifies it on the verify screen) */
   phone: string;
+  /** email address the verification code was sent to */
+  email: string;
 };
 
 /** Where the app should take the user after logging in. */
 export type LoginResponse =
   | { next: "home" | "farm-setup" }
-  | { next: "verify"; phone: string; fullName: string };
+  | { next: "verify"; phone: string; email: string; fullName: string };
 
 export type VerifyOtpResponse = { next: "farm-setup" | "home" };
 

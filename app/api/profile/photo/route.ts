@@ -21,7 +21,7 @@ import { queueDirectoryRefresh } from "@/lib/server/vet-directory";
 
 const MAX_MB = PHOTO_RULES.maxBytes / (1024 * 1024);
 
-const UNVERIFIED = "Verify your phone number before managing your profile.";
+const UNVERIFIED = "Verify your account before managing your profile.";
 
 export const POST = route("profile-photo", async (request) => {
   assertSameOrigin(request);
